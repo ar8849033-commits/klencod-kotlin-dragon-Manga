@@ -4,16 +4,14 @@ plugins {
 }
 
 android {
-    namespace "com.dragonmanga.app"
-    compileSdk 34
+    namespace 'com.dragonmanga.app'
 
     defaultConfig {
-        applicationId "com.dragonmanga.app"
-        minSdk 24
+        applicationId 'com.dragonmanga.app'
+        minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
     }
+}
 
     buildTypes {
         debug {
@@ -43,7 +41,13 @@ android {
     }
 }
 
+
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
-    // kotlin-stdlib مضمّن تلقائياً من Kotlin Gradle Plugin
+    implementation 'androidx.activity:activity-ktx:1.10.1'
+
+    // OCR - قراءة النصوص من الصور
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+
+    // English to Arabic translation
+    implementation 'com.google.mlkit:translate:17.0.3'
 }

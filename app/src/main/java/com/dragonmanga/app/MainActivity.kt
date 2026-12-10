@@ -1,27 +1,37 @@
 
-package com.dragonmanga.app 
+package com.dragonmanga.app
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.os.Bundle
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
+import android.content.Context
+import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
+import android.widget.*
 import android.text.Editable
 import android.text.TextWatcher
-import android.widget.*
+import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
+import com.google.mlkit.common.model.DownloadConditions
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
-    private val bg = Color.rgb(10, 10, 17)
-    private val card = Color.rgb(25, 24, 39)
+    private val bg = Color.rgb(9, 9, 17)
+    private val card = Color.rgb(25, 23, 40)
     private val purple = Color.rgb(145, 75, 255)
     private val neon = Color.rgb(190, 130, 255)
     private val white = Color.WHITE
-    private val gray = Color.rgb(165, 162, 180)
+    private val gray = Color.rgb(160, 155, 180)
 
     private lateinit var root: LinearLayout
     private lateinit var mangaContainer: LinearLayout
@@ -29,6 +39,31 @@ class MainActivity : Activity() {
 
     private var selectedCategory = "الكل"
     private var currentQuery = ""
+
+    private val prefs by lazy {
+        getSharedPreferences("dragon_manga", Context.MODE_PRIVATE)
+    }
+
+    private val mangas = listOf(
+        Manga("Solo Leveling", "أكشن",
+            "صياد ضعيف يحصل على قدرة غامضة تجعله يتطور باستمرار.",
+            "200+ Chapters", "⚔️"),
+        Manga("Omniscient Reader", "فانتازيا",
+            "قارئ يجد نفسه داخل عالم روايته المفضلة.",
+            "180+ Chapters", "📖"),
+        Manga("The Beginning After The End", "مغامرات",
+            "ملك قوي يولد من جديد في عالم مليء بالسحر.",
+            "190+ Chapters", "🐉"),
+        Manga("Nano Machine", "قتال",
+            "تقنية مستقبلية تغير حياة محارب.",
+            "250+ Chapters", "⚡"),
+        Manga("Return of the Mount Hua Sect", "قتال",
+            "محارب أسطوري يعود لاستعادة مجد طائفته.",
+            "130+ Chapters", "🗡️"),
+        Manga("The Greatest Estate Developer", "كوميديا",
+            "مهندس يجد نفسه داخل عالم خيالي.",
+            "160+ Chapters", "🏰")
+    )
 
     private data class Manga(
         val title: String,
@@ -38,50 +73,37 @@ class MainActivity : Activity() {
         val icon: String
     )
 
-    private val mangas = listOf(
-        Manga(
-            "Solo Leveling",
-            "أكشن",
-            "صياد ضعيف يحصل على قدرة غامضة تجعله يتطور باستمرار.",
-            "200+ Chapters",
-            "⚔️"
-        ),
-        Manga(
-            "Omniscient Reader",
-            "فانتازيا",
-            "قارئ يجد نفسه داخل عالم روايته المفضلة.",
-            "180+ Chapters",
-            "📖"
-        ),
-        Manga(
-            "The Beginning After The End",
-            "مغامرات",
-            "ملك قوي يولد من جديد في عالم مليء بالسحر.",
-            "190+ Chapters",
-            "🐉"
-        ),
-        Manga(
-            "Nano Machine",
-            "قتال",
-            "تقنية مستقبلية تغير حياة محارب في عالم الفنون القتالية.",
-            "250+ Chapters",
-            "⚡"
-        ),
-        Manga(
-            "Return of the Mount Hua Sect",
-            "قتال",
-            "محارب أسطوري يعود للحياة لاستعادة مجد طائفته.",
-            "130+ Chapters",
-            "🗡️"
-        ),
-        Manga(
-            "The Greatest Estate Developer",
-            "كوميديا",
-            "مهندس يجد نفسه داخل عالم خيالي.",
-            "160+ Chapters",
-            "🏰"
-        )
+    private data class TranslationItem(
+        val rect: Rect,
+        val text: String
     )
+
+    private val pages = mutableListOf<Uri>()
+    private var translator: Translator? = null
+    private var currentReaderContainer: LinearLayout? = null
+    private var readerStatus: TextView? = null
+
+    private val imagePicker =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) { uris ->
+            if (uris.isNotEmpty()) {
+                pages.clear()
+
+                uris.forEach { uri ->
+                    try {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (_: Exception) {}
+
+                    pages.add(uri)
+                }
+
+                showReader()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,64 +114,48 @@ class MainActivity : Activity() {
         showHome()
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
-    }
+    private fun dp(v: Int): Int =
+        (v * resources.displayMetrics.density).toInt()
 
-    private fun gradient(
-        first: Int,
-        second: Int,
-        radius: Int
-    ): GradientDrawable {
-        return GradientDrawable(
+    private fun gradient(a: Int, b: Int, radius: Int) =
+        GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(first, second)
+            intArrayOf(a, b)
         ).apply {
             cornerRadius = dp(radius).toFloat()
         }
-    }
 
-    private fun box(color: Int, radius: Int): GradientDrawable {
-        return GradientDrawable().apply {
+    private fun box(color: Int, radius: Int) =
+        GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
         }
-    }
 
-    private fun label(
+    private fun text(
         value: String,
         size: Float,
         color: Int = white,
         bold: Boolean = false
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            gravity = Gravity.CENTER_VERTICAL
-            typeface = if (bold)
-                Typeface.DEFAULT_BOLD
-            else Typeface.DEFAULT
-        }
+    ) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        gravity = Gravity.CENTER_VERTICAL
+        typeface = if (bold) Typeface.DEFAULT_BOLD
+                   else Typeface.DEFAULT
     }
 
-    private fun vertical(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+    private fun vertical() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
     }
 
-    private fun horizontal(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+    private fun horizontal() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
     }
 
-    private fun space(height: Int): View {
-        return View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, dp(height))
-        }
+    private fun space(height: Int) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(1, dp(height))
     }
 
     private fun addText(
@@ -159,111 +165,103 @@ class MainActivity : Activity() {
         color: Int = white,
         bold: Boolean = false
     ) {
-        layout.addView(label(value, size, color, bold))
+        layout.addView(text(value, size, color, bold))
     }
 
     private fun button(
         value: String,
         color: Int = purple,
         action: () -> Unit
-    ): TextView {
-        return label(value, 15f, white, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = box(color, 15)
-            setOnClickListener { action() }
+    ) = text(value, 14f, white, true).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(14), dp(13), dp(14), dp(13))
+        background = box(color, 15)
+        isClickable = true
+        setOnClickListener { action() }
+    }
+
+    private fun makeRoot(): LinearLayout {
+        return vertical().apply {
+            setBackgroundColor(bg)
         }
     }
 
+    // =========================
+    // HOME
+    // =========================
+
     private fun showHome() {
-        root = vertical().apply {
-            setBackgroundColor(bg)
-        }
+
+        root = makeRoot()
 
         val scroll = ScrollView(this)
-
         val page = vertical().apply {
             setPadding(dp(17), dp(22), dp(17), dp(25))
         }
 
-        // HEADER
-
         val header = horizontal()
 
-        val logo = label("🐉", 34f)
-        header.addView(logo)
+        header.addView(text("🐉", 35f))
 
         val brand = vertical().apply {
             setPadding(dp(10), 0, 0, 0)
         }
 
         addText(brand, "DRAGON MANGA", 22f, white, true)
-        addText(brand, "READ • DISCOVER • ENJOY", 10f, neon)
+        addText(brand, "YOUR WORLD OF MANHWA", 10f, neon)
 
         header.addView(brand)
 
-        val spacer = View(this)
         header.addView(
-            spacer,
+            View(this),
             LinearLayout.LayoutParams(0, 1, 1f)
         )
 
-        header.addView(
-            label("♧", 25f, neon).apply {
-                gravity = Gravity.CENTER
-            }
-        )
+        header.addView(text("✦", 27f, neon))
 
         page.addView(header)
         page.addView(space(28))
 
-        // WELCOME
-
-        addText(page, "اكتشف عالماً جديداً", 25f, white, true)
-        addText(page, "Discover your next favorite Manhwa", 12f, gray)
+        addText(page, "اكتشف عالم المانهوا", 25f, white, true)
+        addText(page, "Discover your next favorite story", 12f, gray)
 
         page.addView(space(18))
-
-        // FEATURED BANNER
 
         val banner = vertical().apply {
             setPadding(dp(20), dp(20), dp(20), dp(20))
             background = gradient(
-                Color.rgb(65, 25, 125),
-                Color.rgb(20, 14, 40),
+                Color.rgb(85, 30, 160),
+                Color.rgb(19, 12, 38),
                 22
             )
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        addText(banner, "✦  FEATURED MANHWA", 11f, neon, true)
+        addText(banner, "✦ FEATURED MANHWA", 11f, neon, true)
         banner.addView(space(12))
-        addText(banner, "SOLO LEVELING", 25f, white, true)
+        addText(banner, "SOLO LEVELING", 26f, white, true)
         addText(banner, "العودة من الظلال تبدأ الآن", 15f)
-        addText(banner, "Action • Fantasy • Adventure", 11f, gray)
-        banner.addView(space(18))
+        addText(banner, "ACTION • FANTASY • ADVENTURE", 10f, gray)
+
+        banner.addView(space(15))
 
         banner.addView(
-            button("اقرأ الآن  ←", purple) {
+            button("اقرأ الآن  ←") {
                 showDetails(mangas[0])
             },
-            LinearLayout.LayoutParams(
-                dp(145), dp(48)
-            )
+            LinearLayout.LayoutParams(dp(145), dp(48))
         )
 
         page.addView(banner)
-        page.addView(space(25))
-
-        // SEARCH
+        page.addView(space(24))
 
         addText(page, "ابحث عن مانهوا", 19f, white, true)
-        addText(page, "Find your favorite story", 11f, gray)
+        addText(page, "Search your favorite Manhwa", 11f, gray)
 
         page.addView(space(10))
 
         searchBox = EditText(this).apply {
-            hint = "Search / ابحث هنا..."
+            hint = "🔍  Search / ابحث هنا..."
             textSize = 14f
             setTextColor(white)
             setHintTextColor(gray)
@@ -277,41 +275,31 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, dp(52))
         )
 
-        page.addView(space(24))
-
-        // CATEGORIES
+        page.addView(space(23))
 
         addText(page, "التصنيفات", 20f, white, true)
-        addText(page, "Browse by genre", 11f, gray)
-
+        addText(page, "Explore genres", 11f, gray)
         page.addView(space(12))
 
-        val categories = horizontal()
         val categoryScroll = HorizontalScrollView(this)
+        val categories = horizontal()
 
-        val categoryNames = listOf(
-            "الكل",
-            "أكشن",
-            "فانتازيا",
-            "مغامرات",
-            "قتال",
-            "كوميديا"
+        val names = listOf(
+            "الكل", "أكشن", "فانتازيا",
+            "مغامرات", "قتال", "كوميديا"
         )
 
-        categoryNames.forEach { name ->
+        names.forEach { name ->
 
-            val chip = label(
-                name,
-                13f,
-                if (name == selectedCategory) white else gray,
+            val chip = text(
+                name, 13f,
+                if (selectedCategory == name) white else gray,
                 true
             ).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(17), dp(10), dp(17), dp(10))
-
                 background = box(
-                    if (name == selectedCategory) purple
-                    else card,
+                    if (selectedCategory == name) purple else card,
                     30
                 )
 
@@ -323,9 +311,7 @@ class MainActivity : Activity() {
 
             categories.addView(
                 chip,
-                LinearLayout.LayoutParams(
-                    -2, dp(42)
-                ).apply {
+                LinearLayout.LayoutParams(-2, dp(42)).apply {
                     marginEnd = dp(8)
                 }
             )
@@ -333,29 +319,11 @@ class MainActivity : Activity() {
 
         categoryScroll.addView(categories)
         page.addView(categoryScroll)
-
         page.addView(space(25))
 
-        // MANGA SECTION
+        addText(page, "الأكثر شعبية", 21f, white, true)
+        addText(page, "TRENDING NOW", 11f, neon, true)
 
-        val heading = horizontal()
-
-        val headingText = vertical()
-        addText(headingText, "الأكثر شعبية", 21f, white, true)
-        addText(headingText, "Popular Manhwa", 11f, gray)
-
-        heading.addView(headingText)
-
-        heading.addView(
-            View(this),
-            LinearLayout.LayoutParams(0, 1, 1f)
-        )
-
-        heading.addView(
-            label("VIEW ALL  →", 10f, neon, true)
-        )
-
-        page.addView(heading)
         page.addView(space(15))
 
         mangaContainer = vertical()
@@ -381,23 +349,13 @@ class MainActivity : Activity() {
         })
 
         page.addView(space(25))
-
-        // FOOTER
-
-        addText(page, "YOUR WORLD. YOUR STORIES.", 12f, neon, true)
-
-        addText(
-            page,
-            "Dragon Manga © 2026",
-            11f,
-            gray
-        )
+        addText(page, "DRAGON MANGA © 2026", 11f, gray)
 
         scroll.addView(page)
 
         root.addView(
             scroll,
-            LinearLayout.LayoutParams( -1, 0, 1f )
+            LinearLayout.LayoutParams(-1, 0, 1f)
         )
 
         addBottomNavigation()
@@ -409,23 +367,19 @@ class MainActivity : Activity() {
         mangaContainer.removeAllViews()
 
         val filtered = mangas.filter {
-            val matchesSearch =
+            val search =
                 it.title.contains(currentQuery, true) ||
                 it.genre.contains(currentQuery, true)
 
-            val matchesCategory =
+            val category =
                 selectedCategory == "الكل" ||
                 it.genre == selectedCategory
 
-            matchesSearch && matchesCategory
+            search && category
         }
 
         if (filtered.isEmpty()) {
-            val empty = label(
-                "لا توجد نتائج\nNo results found",
-                16f,
-                gray
-            )
+            val empty = text("لا توجد نتائج", 16f, gray)
             empty.gravity = Gravity.CENTER
             mangaContainer.addView(empty)
             return
@@ -436,22 +390,16 @@ class MainActivity : Activity() {
             val item = horizontal().apply {
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = box(card, 17)
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 isClickable = true
-                setOnClickListener {
-                    showDetails(manga)
-                }
+                setOnClickListener { showDetails(manga) }
             }
 
-            val cover = label(
-                manga.icon,
-                35f
-            ).apply {
+            val cover = text(manga.icon, 36f).apply {
                 gravity = Gravity.CENTER
                 background = gradient(
-                    Color.rgb(75, 39, 135),
-                    Color.rgb(27, 19, 49),
-                    13
+                    Color.rgb(90, 38, 160),
+                    Color.rgb(26, 15, 48),
+                    14
                 )
             }
 
@@ -464,10 +412,10 @@ class MainActivity : Activity() {
                 setPadding(dp(13), 0, 0, 0)
             }
 
-            addText(details, manga.title, 16f, white, true)
-            details.addView(space(6))
+            addText(details, manga.title, 15f, white, true)
+            details.addView(space(7))
             addText(details, manga.genre, 12f, neon)
-            details.addView(space(6))
+            details.addView(space(7))
             addText(details, manga.chapters, 10f, gray)
 
             item.addView(
@@ -476,16 +424,19 @@ class MainActivity : Activity() {
             )
 
             mangaContainer.addView(item)
-
             mangaContainer.addView(space(11))
         }
     }
+
+    // =========================
+    // BOTTOM NAVIGATION
+    // =========================
 
     private fun addBottomNavigation() {
 
         val nav = horizontal().apply {
             gravity = Gravity.CENTER
-            setPadding(dp(5), dp(10), dp(5), dp(10))
+            setPadding(dp(5), dp(8), dp(5), dp(8))
             background = box(card, 0)
         }
 
@@ -498,10 +449,8 @@ class MainActivity : Activity() {
 
         names.forEachIndexed { index, name ->
 
-            val item = label(name, 12f, neon, true).apply {
+            val item = text(name, 12f, neon, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-
                 setOnClickListener {
                     when (index) {
                         0 -> showHome()
@@ -521,22 +470,21 @@ class MainActivity : Activity() {
         root.addView(nav)
     }
 
+    // =========================
+    // MANGA DETAILS
+    // =========================
+
     private fun showDetails(manga: Manga) {
 
         val page = vertical().apply {
-            setBackgroundColor(bg)
             setPadding(dp(20), dp(25), dp(20), dp(20))
+            setBackgroundColor(bg)
         }
 
-        page.addView(
-            button("←  رجوع", card) {
-                showHome()
-            }
-        )
+        page.addView(button("← رجوع", card) { showHome() })
+        page.addView(space(25))
 
-        page.addView(space(35))
-
-        val cover = label(manga.icon, 85f).apply {
+        val cover = text(manga.icon, 85f).apply {
             gravity = Gravity.CENTER
             background = gradient(
                 Color.rgb(100, 40, 180),
@@ -550,148 +498,538 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, dp(190))
         )
 
-        page.addView(space(25))
-
+        page.addView(space(22))
         addText(page, manga.title, 25f, white, true)
         addText(page, manga.genre + " • " + manga.chapters, 12f, neon)
 
         page.addView(space(20))
-
         addText(page, "عن المانهوا", 20f, white, true)
         addText(page, manga.description, 15f, gray)
 
-        page.addView(space(25))
+        page.addView(space(20))
 
         page.addView(
-            button("＋ استيراد الفصل / Import Chapter") {
-                chooseImage()
+            button("♡  إضافة إلى مكتبتي") {
+                saveManga(manga)
             }
         )
 
         page.addView(space(12))
 
         page.addView(
-            button("♡  إضافة إلى مكتبتي", card) {
-                Toast.makeText(
-                    this,
-                    "تم اختيار المانهوا",
-                    Toast.LENGTH_SHORT
-                ).show()
+            button("＋ استيراد فصول وصور", card) {
+                chooseImages()
             }
         )
 
         setContentView(page)
     }
 
+    // =========================
+    // LIBRARY
+    // =========================
+
+    private fun saveManga(manga: Manga) {
+
+        val saved = prefs.getStringSet("library", emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
+
+        saved.add(manga.title)
+
+        prefs.edit()
+            .putStringSet("library", saved)
+            .apply()
+
+        Toast.makeText(
+            this,
+            "تمت الإضافة إلى مكتبتك",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun showLibrary() {
+
+        val page = vertical().apply {
+            setPadding(dp(18), dp(25), dp(18), dp(20))
+            setBackgroundColor(bg)
+        }
+
+        page.addView(button("← الرئيسية", card) { showHome() })
+        page.addView(space(25))
+
+        addText(page, "مكتبتي", 27f, white, true)
+        addText(page, "MY COLLECTION", 11f, neon)
+
+        page.addView(space(18))
+
+        val saved = prefs.getStringSet("library", emptySet())
+            ?: emptySet()
+
+        if (saved.isEmpty()) {
+            addText(page, "مكتبتك فارغة حالياً", 16f, gray)
+        } else {
+            saved.forEach { title ->
+                val manga = mangas.find { it.title == title }
+                if (manga != null) {
+                    page.addView(
+                        button("${manga.icon}  ${manga.title}", card) {
+                            showDetails(manga)
+                        }
+                    )
+                    page.addView(space(10))
+                }
+            }
+        }
+
+        page.addView(space(25))
+        page.addView(
+            button("＋ استيراد مانهوا") {
+                chooseImages()
+            }
+        )
+
+        setContentView(page)
+    }
+
+    // =========================
+    // EXPLORE / PROFILE
+    // =========================
+
     private fun showExplore() {
+        selectedCategory = "الكل"
         showHome()
         searchBox.requestFocus()
     }
 
-    private fun showLibrary() {
-        showSimplePage(
-            "مكتبتي",
-            "MY LIBRARY",
-            "ستظهر هنا المانهوا التي تحفظها."
-        )
-    }
-
     private fun showProfile() {
-        showSimplePage(
-            "حسابي",
-            "MY PROFILE",
-            "Welcome to Dragon Manga 🐉"
-        )
-    }
-
-    private fun showSimplePage(
-        title: String,
-        subtitle: String,
-        description: String
-    ) {
         val page = vertical().apply {
             setPadding(dp(20), dp(30), dp(20), dp(20))
             setBackgroundColor(bg)
         }
 
-        page.addView(
-            button("← رجوع", card) {
-                showHome()
-            }
-        )
-
-        page.addView(space(35))
-        addText(page, title, 27f, white, true)
-        addText(page, subtitle, 12f, neon)
+        page.addView(button("← رجوع", card) { showHome() })
+        page.addView(space(30))
+        addText(page, "🐉 DRAGON MANGA", 25f, neon, true)
+        addText(page, "حسابك الشخصي", 18f)
         page.addView(space(20))
-        addText(page, description, 15f, gray)
+        addText(page, "إصدار التطبيق: 2.0", 13f, gray)
+        addText(page, "اللغة: العربية / English", 13f, gray)
 
         setContentView(page)
     }
 
-    private fun chooseImage() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "image/*"
-        }
-        startActivityForResult(intent, 100)
+    // =========================
+    // IMAGE IMPORT
+    // =========================
+
+    private fun chooseImages() {
+        imagePicker.launch(arrayOf("image/*"))
     }
 
-    @Deprecated("Legacy image picker")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?
-    ) {
-        super.onActivityResult(requestCode, resultCode, data)
+    // =========================
+    // READER
+    // =========================
 
-        if (requestCode == 100 &&
-            resultCode == RESULT_OK &&
-            data?.data != null
-        ) {
-            showReader(data.data!!)
-        }
-    }
-
-    private fun showReader(uri: Uri) {
-
-        val scroll = ScrollView(this)
+    private fun showReader() {
 
         val page = vertical().apply {
             setBackgroundColor(bg)
-            setPadding(dp(12), dp(15), dp(12), dp(20))
+            setPadding(dp(10), dp(12), dp(10), dp(20))
         }
 
-        page.addView(
+        val header = horizontal()
+
+        header.addView(
             button("← رجوع", card) {
                 showHome()
             }
         )
 
-        page.addView(space(15))
-        addText(page, "DRAGON READER", 20f, neon, true)
-        addText(page, "Chapter Reader", 12f, gray)
-        page.addView(space(15))
-
-        val image = ImageView(this).apply {
-            setImageURI(uri)
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-
-        page.addView(
-            image,
-            LinearLayout.LayoutParams(-1, -2)
+        header.addView(
+            View(this),
+            LinearLayout.LayoutParams(0, 1, 1f)
         )
 
-        page.addView(space(20))
-
-        page.addView(
-            button("＋ إضافة صفحة أخرى", purple) {
-                chooseImage()
+        header.addView(
+            button("＋ صفحة", purple) {
+                chooseImages()
             }
         )
 
-        scroll.addView(page)
-        setContentView(scroll)
+        page.addView(header)
+        page.addView(space(12))
+
+        addText(page, "DRAGON READER", 20f, neon, true)
+
+        readerStatus = text(
+            "جاري تجهيز القارئ...",
+            12f,
+            gray
+        )
+
+        page.addView(readerStatus!!)
+        page.addView(space(10))
+
+        val translateButton = button("🌐 ترجمة الصفحات إلى العربية") {
+            startTranslation()
+        }
+
+        page.addView(translateButton)
+        page.addView(space(12))
+
+        val scroll = ScrollView(this)
+        val images = vertical()
+
+        currentReaderContainer = images
+
+        scroll.addView(images)
+
+        page.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
+        setContentView(page)
+
+        renderPages()
+    }
+
+    private fun renderPages() {
+
+        val container = currentReaderContainer ?: return
+        container.removeAllViews()
+
+        pages.forEachIndexed { index, uri ->
+
+            val title = text(
+                "PAGE ${index + 1}",
+                12f,
+                neon,
+                true
+            )
+
+            container.addView(title)
+            container.addView(space(8))
+
+            val image = ImageView(this).apply {
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = box(card, 8)
+            }
+
+            container.addView(
+                image,
+                LinearLayout.LayoutParams(-1, -2)
+            )
+
+            container.addView(space(18))
+
+            Thread {
+                try {
+                    val bitmap = contentResolver.openInputStream(uri)
+                        ?.use { BitmapFactory.decodeStream(it) }
+
+                    runOnUiThread {
+                        if (bitmap != null) {
+                            image.setImageBitmap(bitmap)
+                        } else {
+                            readerStatus?.text =
+                                "تعذر فتح إحدى الصور"
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        readerStatus?.text =
+                            "خطأ في تحميل الصورة"
+                    }
+                }
+            }.start()
+        }
+
+        readerStatus?.text = "عدد الصفحات: ${pages.size}"
+    }
+
+    // =========================
+    // OCR + TRANSLATION
+    // =========================
+
+    private fun startTranslation() {
+
+        if (pages.isEmpty()) {
+            readerStatus?.text = "استورد صوراً أولاً"
+            return
+        }
+
+        readerStatus?.text =
+            "جاري تجهيز الترجمة..."
+
+        val options = TranslatorOptions.Builder()
+            .setSourceLanguage(TranslateLanguage.ENGLISH)
+            .setTargetLanguage(TranslateLanguage.ARABIC)
+            .build()
+
+        translator?.close()
+
+        translator = Translation.getClient(options)
+
+        val conditions = DownloadConditions.Builder().build()
+
+        translator?.downloadModelIfNeeded(conditions)
+            ?.addOnSuccessListener {
+                readerStatus?.text =
+                    "تم تجهيز نموذج الترجمة. جاري الفحص..."
+
+                processPage(0)
+            }
+            ?.addOnFailureListener { error ->
+                readerStatus?.text =
+                    "تعذر تحميل نموذج الترجمة: ${error.localizedMessage}"
+            }
+    }
+
+    private fun processPage(index: Int) {
+
+        if (index >= pages.size) {
+            readerStatus?.text =
+                "اكتملت ترجمة الصفحات"
+            return
+        }
+
+        readerStatus?.text =
+            "ترجمة الصفحة ${index + 1} من ${pages.size}"
+
+        val uri = pages[index]
+
+        Thread {
+            try {
+                val bitmap = contentResolver.openInputStream(uri)
+                    ?.use { BitmapFactory.decodeStream(it) }
+
+                runOnUiThread {
+                    if (bitmap == null) {
+                        processPage(index + 1)
+                        return@runOnUiThread
+                    }
+
+                    recognizeAndTranslate(bitmap, index)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    processPage(index + 1)
+                }
+            }
+        }.start()
+    }
+
+    private fun recognizeAndTranslate(
+        bitmap: Bitmap,
+        pageIndex: Int
+    ) {
+
+        val recognizer = TextRecognition.getClient(
+            TextRecognizerOptions.DEFAULT_OPTIONS
+        )
+
+        val image = InputImage.fromBitmap(bitmap, 0)
+
+        recognizer.process(image)
+            .addOnSuccessListener { result ->
+
+                val lines = result.textBlocks
+                    .flatMap { it.lines }
+                    .filter { it.text.isNotBlank() }
+
+                if (lines.isEmpty()) {
+                    readerStatus?.text =
+                        "لم يتم العثور على نص في الصفحة"
+                    recognizer.close()
+                    processPage(pageIndex + 1)
+                    return@addOnSuccessListener
+                }
+
+                val translated = mutableListOf<TranslationItem>()
+                var completed = 0
+
+                lines.forEach { line ->
+
+                    val rect = line.boundingBox ?: Rect()
+
+                    translator?.translate(line.text)
+                        ?.addOnSuccessListener { arabic ->
+
+                            synchronized(translated) {
+                                translated.add(
+                                    TranslationItem(
+                                        Rect(rect),
+                                        arabic
+                                    )
+                                )
+
+                                completed++
+
+                                if (completed == lines.size) {
+                                    runOnUiThread {
+                                        showTranslatedPage(
+                                            pageIndex,
+                                            bitmap,
+                                            translated.toList()
+                                        )
+                                        recognizer.close()
+                                        processPage(pageIndex + 1)
+                                    }
+                                }
+                            }
+                        }
+                        ?.addOnFailureListener {
+                            synchronized(translated) {
+                                completed++
+
+                                if (completed == lines.size) {
+                                    runOnUiThread {
+                                        showTranslatedPage(
+                                            pageIndex,
+                                            bitmap,
+                                            translated.toList()
+                                        )
+                                        recognizer.close()
+                                        processPage(pageIndex + 1)
+                                    }
+                                }
+                            }
+                        }
+                }
+            }
+            .addOnFailureListener {
+                recognizer.close()
+                processPage(pageIndex + 1)
+            }
+    }
+
+    private fun showTranslatedPage(
+        index: Int,
+        bitmap: Bitmap,
+        items: List<TranslationItem>
+    ) {
+
+        val container = currentReaderContainer ?: return
+
+        val imageView = container.getChildAt(index * 4 + 2)
+
+        if (imageView is ImageView) {
+            imageView.setImageDrawable(null)
+
+            val overlay = TranslationOverlayView(
+                this,
+                bitmap,
+                items
+            )
+
+            val parent = imageView.parent as? LinearLayout
+
+            if (parent != null) {
+                val position = parent.indexOfChild(imageView)
+                parent.removeViewAt(position)
+                parent.addView(
+                    overlay,
+                    position,
+                    LinearLayout.LayoutParams(
+                        -1,
+                        dp(
+                            (bitmap.height.toFloat() /
+                                bitmap.width *
+                                360f).toInt()
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    // =========================
+    // TRANSLATION OVERLAY
+    // =========================
+
+    private inner class TranslationOverlayView(
+        context: Context,
+        private val bitmap: Bitmap,
+        private val translations: List<TranslationItem>
+    ) : View(context) {
+
+        private val imagePaint = Paint(
+            Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+        )
+
+        private val backgroundPaint = Paint(
+            Paint.ANTI_ALIAS_FLAG
+        ).apply {
+            color = Color.rgb(245, 240, 255)
+            style = Paint.Style.FILL
+        }
+
+        private val textPaint = Paint(
+            Paint.ANTI_ALIAS_FLAG
+        ).apply {
+            color = Color.rgb(25, 15, 40)
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(
+                "sans-serif",
+                Typeface.BOLD
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val scale = width.toFloat() / bitmap.width
+            val heightRatio = height.toFloat() / bitmap.height
+
+            canvas.drawBitmap(
+                bitmap,
+                null,
+                RectF(0f, 0f, width.toFloat(), height.toFloat()),
+                imagePaint
+            )
+
+            translations.forEach { item ->
+
+                val rect = item.rect
+
+                val left = rect.left * scale
+                val top = rect.top * heightRatio
+                val right = rect.right * scale
+                val bottom = rect.bottom * heightRatio
+
+                val padding = dp(4).toFloat()
+
+                canvas.drawRoundRect(
+                    left - padding,
+                    top - padding,
+                    right + padding,
+                    bottom + padding,
+                    dp(5).toFloat(),
+                    dp(5).toFloat(),
+                    backgroundPaint
+                )
+
+                textPaint.textSize =
+                    (bottom - top).coerceIn(
+                        dp(10).toFloat(),
+                        dp(24).toFloat()
+                    )
+
+                canvas.drawText(
+                    item.text,
+                    right,
+                    bottom - dp(2),
+                    textPaint
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        translator?.close()
+        translator = null
+        super.onDestroy()
     }
 }
