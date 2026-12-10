@@ -1,3 +1,4 @@
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -5,21 +6,25 @@ plugins {
 
 android {
     namespace 'com.dragonmanga.app'
+    compileSdk 34
 
     defaultConfig {
         applicationId 'com.dragonmanga.app'
         minSdk 23
         targetSdk 34
+        versionCode 1
+        versionName '1.0'
     }
-}
 
     buildTypes {
         debug {
             minifyEnabled false
         }
+
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.pro'
         }
     }
 
@@ -41,13 +46,12 @@ android {
     }
 }
 
-
 dependencies {
     implementation 'androidx.activity:activity-ktx:1.10.1'
 
-    // OCR - قراءة النصوص من الصور
+    // OCR
     implementation 'com.google.mlkit:text-recognition:16.0.1'
 
-    // English to Arabic translation
+    // Translation
     implementation 'com.google.mlkit:translate:17.0.3'
 }
