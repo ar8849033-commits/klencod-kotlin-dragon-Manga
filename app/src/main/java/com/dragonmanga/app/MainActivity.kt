@@ -269,7 +269,7 @@ class MainActivity : Activity() {
             setHintTextColor(gray)
             background = box(card, 15)
             setPadding(dp(16), dp(13), dp(16), dp(13))
-            singleLine = true
+            setSingleLine(true)
         }
 
         page.addView(
