@@ -1,3 +1,4 @@
+
 name: Build Android Kotlin APK
 
 on:
@@ -12,27 +13,34 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build Dragon Manga APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Checkout project
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: 'platforms;android-34 build-tools;34.0.0'
           accept-android-sdk-licenses: true
+
+      - name: Check project files
+        shell: bash
+        run: |
+          echo "Checking Dragon Manga project..."
+          ls -la
+          ls -la app
 
       - name: Build debug APK
         shell: bash
@@ -41,33 +49,34 @@ jobs:
           LOG="$RUNNER_TEMP/klencod-gradle.log"
 
           if [ -f gradlew ]; then
-            echo "✅ Using Gradle Wrapper (gradlew)"
-            chmod +x gradlew || true
-            ./gradlew --no-daemon --build-cache --parallel \
+            chmod +x gradlew
+            ./gradlew --no-daemon --build-cache \
               :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
           else
-            echo "⚠️ gradlew غير موجود — استخدام gradle من النظام"
-            echo "ℹ️ هذا شائع في المشاريع المستوردة من الخارج"
-            gradle --no-daemon --build-cache --parallel \
-              :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
+            echo "Gradle Wrapper not found"
+            exit 1
           fi
 
-      - name: Print compiler diagnostics on failure
+      - name: Print compiler diagnostics
         if: failure()
         shell: bash
         run: |
           LOG="$RUNNER_TEMP/klencod-gradle.log"
-          echo "===== Klencod compiler diagnostics ====="
-          if [[ -f "$LOG" ]]; then
-            grep -E 'error:|warning:|FAILED|Compilation failed|BUILD FAILED|What went wrong' "$LOG" | tail -n 120 || true
+          echo "===== DRAGON MANGA BUILD ERRORS ====="
+
+          if [ -f "$LOG" ]; then
+            grep -n -E \
+              'error:|e: |FAILED|Compilation error|What went wrong|Caused by:' \
+              "$LOG" | tail -n 150 || true
           else
-            echo "Gradle output file was not created."
+            echo "Gradle log not found"
           fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
+        if: success()
         with:
-          name: klencod-kotlin-debug-apk
+          name: Dragon-Manga-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
