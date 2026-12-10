@@ -1,4 +1,4 @@
-# dragon Manga
+# dragon manga
 
 مشروع Android Kotlin أُنشئ بـ KlencodIDE.
 

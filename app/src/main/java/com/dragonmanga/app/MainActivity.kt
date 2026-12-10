@@ -1,359 +1,241 @@
 
-package com.dragonmanga.app
+package com.dragonmanga.app 
 
+import android.app.Activity
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import android.view.ViewGroup
 
-private val Background = Color(0xFF101018)
-private val SurfaceDark = Color(0xFF1C1C29)
-private val Purple = Color(0xFF925CFF)
-private val White = Color(0xFFF5F3FF)
+class MainActivity : Activity() {
 
-class MainActivity : ComponentActivity() {
+    private val bg = Color.rgb(13, 15, 25)
+    private val panel = Color.rgb(27, 30, 44)
+    private val purple = Color.rgb(145, 90, 255)
+    private val white = Color.WHITE
+
+    private lateinit var root: LinearLayout
+    private var selectedUri: Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        showHome()
+    }
 
-        setContent {
-            DragonMangaApp()
+    private fun rounded(color: Int, radius: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius
         }
     }
-}
 
-@Composable
-fun DragonMangaApp() {
-    var selectedTab by remember { mutableIntStateOf(0) }
-
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Purple,
-            background = Background,
-            surface = SurfaceDark
-        )
-    ) {
-        Scaffold(
-            containerColor = Background,
-            bottomBar = {
-                NavigationBar(
-                    containerColor = SurfaceDark
-                ) {
-                    val tabs = listOf(
-                        Icons.Default.Home to "الرئيسية",
-                        Icons.Default.Explore to "اكتشف",
-                        Icons.Default.Bookmark to "مكتبتي",
-                        Icons.Default.Person to "حسابي"
-                    )
-
-                    tabs.forEachIndexed { index, item ->
-                        NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            icon = {
-                                Icon(item.first, contentDescription = null)
-                            },
-                            label = { Text(item.second) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Purple,
-                                selectedTextColor = Purple,
-                                indicatorColor = Color(0xFF33264C)
-                            )
-                        )
-                    }
-                }
-            }
-        ) { padding ->
-
-            when (selectedTab) {
-                0 -> HomeScreen(
-                    Modifier.padding(padding)
-                )
-                1 -> ReaderLibraryScreen(
-                    Modifier.padding(padding)
-                )
-                2 -> ReaderLibraryScreen(
-                    Modifier.padding(padding)
-                )
-                else -> ProfileScreen(
-                    Modifier.padding(padding)
-                )
-            }
+    private fun text(
+        value: String,
+        size: Float,
+        color: Int = white
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
     }
-}
 
-@Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
-    var openReader by remember { mutableStateOf(false) }
-
-    if (openReader) {
-        MangaReaderScreen(
-            onBack = { openReader = false }
-        )
-        return
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp)
-    ) {
-        item {
-            Spacer(Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        "DRAGON MANGA",
-                        color = Purple,
-                        fontSize = 23.sp
-                    )
-                    Text(
-                        "عالم المانهوا بين يديك",
-                        color = Color.LightGray,
-                        fontSize = 13.sp
-                    )
-                }
-
-                Icon(
-                    Icons.Default.Notifications,
-                    contentDescription = null,
-                    tint = White
-                )
-            }
-
-            Spacer(Modifier.height(25.dp))
-
-            Text(
-                "اكتشف عالم المانهوا",
-                color = White,
-                fontSize = 24.sp
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Button(
-                onClick = { openReader = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Purple
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.MenuBook, null)
-                Spacer(Modifier.width(8.dp))
-                Text("ابدأ القراءة")
-            }
-
-            Spacer(Modifier.height(25.dp))
-
-            Text(
-                "المكتبة",
-                color = White,
-                fontSize = 21.sp
-            )
-
-            Spacer(Modifier.height(12.dp))
+    private fun showHome() {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
 
-        items(
-            listOf(
-                "Solo Leveling",
-                "Omniscient Reader",
-                "The Beginning After The End"
-            )
-        ) { manga ->
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 28, 20, 25)
+        }
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp)
-                    .clickable { openReader = true },
-                colors = CardDefaults.cardColors(
-                    containerColor = SurfaceDark
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.MenuBook,
-                        contentDescription = null,
-                        tint = Purple
-                    )
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
 
-                    Spacer(Modifier.width(15.dp))
+        val logo = text("🐉", 32f)
+        header.addView(logo)
 
-                    Column {
-                        Text(manga, color = White)
-                        Text(
-                            "مانهوا • اضغط للقراءة",
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
-                    }
+        val titleBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 0, 0, 0)
+        }
 
-                    Spacer(Modifier.weight(1f))
+        titleBox.addView(text("DRAGON MANGA", 22f))
+        titleBox.addView(
+            text("عالم المانهوا بين يديك", 13f, Color.LTGRAY)
+        )
 
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = White
-                    )
-                }
+        header.addView(titleBox)
+        content.addView(header)
+
+        addSpace(content, 30)
+
+        content.addView(text("اكتشف عالم المانهوا", 25f))
+        addSpace(content, 12)
+
+        val search = EditText(this).apply {
+            hint = "ابحث عن مانهوا..."
+            setHintTextColor(Color.GRAY)
+            setTextColor(white)
+            textSize = 15f
+            background = rounded(panel, 22f)
+            setPadding(18, 15, 18, 15)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        content.addView(search, matchWidth())
+        addSpace(content, 25)
+
+        content.addView(text("ابدأ القراءة", 21f))
+        addSpace(content, 12)
+
+        val importButton = Button(this).apply {
+            text = "＋ استيراد صور المانهوا"
+            textSize = 16f
+            setTextColor(white)
+            background = rounded(purple, 24f)
+            setOnClickListener { chooseImage() }
+        }
+
+        content.addView(importButton, matchWidth())
+        addSpace(content, 30)
+
+        content.addView(text("أشهر المانهوا", 21f))
+        addSpace(content, 15)
+
+        val mangaList = listOf(
+            "Solo Leveling" to "أكشن • فانتازيا",
+            "Omniscient Reader" to "مغامرات • أكشن",
+            "The Beginning After The End" to "فانتازيا • مغامرات"
+        )
+
+        mangaList.forEach { manga ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(18, 18, 18, 18)
+                background = rounded(panel, 20f)
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
+
+            card.addView(text("📖  ${manga.first}", 18f))
+            addSpace(card, 7)
+            card.addView(text(manga.second, 13f, Color.LTGRAY))
+
+            content.addView(card, matchWidth())
+            addSpace(content, 12)
         }
 
-        item {
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Dragon Manga © 2026",
-                color = Color.Gray,
-                modifier = Modifier.padding(10.dp)
-            )
+        addSpace(content, 20)
+
+        content.addView(
+            text("Dragon Manga © 2026", 12f, Color.GRAY).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            -1, 0, 1f
+        ))
+
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(5, 12, 5, 12)
+            setBackgroundColor(panel)
         }
-    }
-}
 
-@Composable
-fun ReaderLibraryScreen(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(20.dp)
+        listOf("الرئيسية", "اكتشف", "مكتبتي", "حسابي").forEach {
+            val item = text(it, 12f, purple).apply {
+                gravity = Gravity.CENTER
+                setPadding(8, 8, 8, 8)
+            }
+            navigation.addView(item, LinearLayout.LayoutParams(
+                0, -2, 1f
+            ))
+        }
+
+        root.addView(navigation)
+        setContentView(root)
+    }
+
+    private fun chooseImage() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+        }
+        startActivityForResult(intent, 100)
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
     ) {
-        Text(
-            "مكتبتي",
-            color = White,
-            fontSize = 26.sp
-        )
+        super.onActivityResult(requestCode, resultCode, data)
 
-        Spacer(Modifier.height(15.dp))
-
-        Text(
-            "ستظهر هنا المانهوا المحفوظة والفصول التي تقرأها.",
-            color = Color.LightGray
-        )
-    }
-}
-
-@Composable
-fun ProfileScreen(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(20.dp)
-    ) {
-        Text(
-            "حسابي",
-            color = White,
-            fontSize = 26.sp
-        )
-
-        Spacer(Modifier.height(15.dp))
-
-        Text(
-            "مرحباً بك في Dragon Manga",
-            color = Color.LightGray
-        )
-    }
-}
-
-@Composable
-fun MangaReaderScreen(onBack: () -> Unit) {
-    var selectedImage by remember { mutableStateOf<android.net.Uri?>(null) }
-
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        selectedImage = uri
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(15.dp),
-            verticalAlignment = Alignment.CenterVertically
+        if (requestCode == 100 &&
+            resultCode == RESULT_OK &&
+            data?.data != null
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.Default.ArrowBack,
-                    contentDescription = "رجوع",
-                    tint = White
-                )
-            }
-
-            Text(
-                "قارئ المانهوا",
-                color = White,
-                fontSize = 20.sp
-            )
-        }
-
-        Button(
-            onClick = {
-                imagePicker.launch("image/*")
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Purple
-            )
-        ) {
-            Icon(Icons.Default.AddPhotoAlternate, null)
-            Spacer(Modifier.width(8.dp))
-            Text("استيراد صفحة مانهوا")
-        }
-
-        Spacer(Modifier.height(15.dp))
-
-        selectedImage?.let { uri ->
-            AsyncImage(
-                model = uri,
-                contentDescription = "صفحة المانهوا",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-        } ?: Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "استورد صورة مانهوا للبدء بالقراءة",
-                color = Color.LightGray
-            )
+            selectedUri = data.data
+            showReader()
         }
     }
+
+    private fun showReader() {
+        val scroll = ScrollView(this)
+        scroll.setBackgroundColor(bg)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 15, 12, 15)
+        }
+
+        val back = Button(this).apply {
+            text = "رجوع"
+            setOnClickListener { showHome() }
+        }
+
+        layout.addView(back)
+        layout.addView(
+            text("قارئ Dragon Manga", 22f)
+        )
+
+        val image = ImageView(this).apply {
+            setImageURI(selectedUri)
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        layout.addView(image, matchWidth())
+
+        scroll.addView(layout)
+        setContentView(scroll)
+    }
+
+    private fun addSpace(layout: LinearLayout, height: Int) {
+        layout.addView(View(this), LinearLayout.LayoutParams(
+            1, height
+        ))
+    }
+
+    private fun matchWidth() =
+        LinearLayout.LayoutParams(-1, -2)
 }
